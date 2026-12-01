@@ -21,6 +21,7 @@ export const Navbar: React.FC<Props> = ({
   onNomeEscolaChange,
   onAnoLetivoChange,
 }) => {
+  const nomeArquivo = caminhoArquivo?.split(caminhoArquivo.startsWith('/') ? '/' : /[\\/]/).pop();
   return (
     <header className="bg-[#a2bc97] border-b-2 border-[#7e9a72] px-6 py-3 flex flex-wrap items-center justify-between gap-4 select-none shadow-sm">
       <div className="flex flex-wrap items-center gap-4">
@@ -33,7 +34,7 @@ export const Navbar: React.FC<Props> = ({
               Vibe Lab <span className="text-[#141c12] font-mono text-sm font-bold bg-[#fbe5ac] px-2 py-0.5 rounded border border-[#7e9a72]">Horário</span>
             </h1>
             <span className="text-xs text-[#283824] font-mono font-bold mt-1 block">
-              {caminhoArquivo ? caminhoArquivo.split('/').pop() : 'Novo Arquivo (não salvo)'}
+              {nomeArquivo ?? 'Novo Arquivo (não salvo)'}
             </span>
           </div>
         </div>
