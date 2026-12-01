@@ -19,7 +19,10 @@ export const sobrepoe = (a: {
     inicioMin: number;
     fimMin: number;
 }) => a.inicioMin < b.fimMin && b.inicioMin < a.fimMin;
-export function disponibilidade(p: ProjetoHorario, professorId: string, dia: number, tempo: number, turnoId: string) {
+export function disponibilidade(p: Pick<ProjetoHorario, 'professores' | 'disponibilidades'>, professorId: string, dia: number, tempo: number, turnoId: string) {
+    const dias = p.professores.find(professor => professor.id === professorId)?.diasDisponiveis;
+    if (dias && !dias.includes(dia))
+        return 0;
     const matches = p.disponibilidades.filter(d => d.professorId === professorId && d.diaSemana === dia && d.tempoNumero === tempo);
     return (matches.find(d => d.turnoId === turnoId) ?? matches.find(d => !d.turnoId))?.status ?? 1;
 }
@@ -109,6 +112,14 @@ export function validarEstrutura(value: unknown): asserts value is ProjetoHorari
         int(t.limiteAulasDia, 'professor.limiteAulasDia', 1, 60);
         if (typeof t.evitarJanelas !== 'boolean')
             erros.push('professor.evitarJanelas: booleano obrigatório.');
+        if (t.diasDisponiveis !== undefined) {
+            const dias = t.diasDisponiveis;
+            if (!Array.isArray(dias) || dias.length > 6 || new Set(dias).size !== dias.length)
+                erros.push('professor.diasDisponiveis: informe uma lista de dias únicos.');
+            else
+                for (const dia of dias)
+                    int(dia, 'professor.diasDisponiveis', 1, 6);
+        }
     }
     for (const d of project.disciplinas) {
         str(d.nome, 'disciplina.nome');

@@ -34,6 +34,7 @@ export interface Professor {
   telefone?: string;
   limiteAulasDia: number; // ex: 5
   evitarJanelas: boolean; // default true
+  diasDisponiveis?: number[]; // ausente: todos os dias letivos, sujeitos à matriz de tempos
   corHex?: string;
 }
 

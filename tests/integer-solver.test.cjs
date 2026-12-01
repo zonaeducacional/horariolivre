@@ -6,6 +6,36 @@ const {project,lesson}=require('./fixtures.cjs');
 const {validate}=require('./helpers/oraculo.cjs');
 const restricted=()=>structuredClone(require('./fixtures/homologacao/dias-restritos.json'));
 
+test('dois docentes usam seleções independentes de dias em turnos diferentes', async () => {
+ const p = project(2);
+ p.professores[0].diasDisponiveis = [1, 2];
+ p.professores.push({...p.professores[0], id:'q', diasDisponiveis:[3, 5]});
+ p.turnos.push({...p.turnos[0], id:'t2', horaInicio:'13:00'});
+ p.turmas.push({...p.turmas[0], id:'c2', turnoId:'t2'});
+ p.matrizCurricular.push({...p.matrizCurricular[0], id:'m2', professorId:'q', turmaId:'c2'});
+ p.disponibilidades = [
+  {professorId:'p', turnoId:'t', diaSemana:3, tempoNumero:1, status:2},
+  {professorId:'q', turnoId:'t2', diaSemana:3, tempoNumero:1, status:0},
+ ];
+
+ const r = await solveTimetable(p);
+ assert.equal(r.status, 'sucesso', r.mensagem);
+ for (const professor of p.professores) {
+  const dias = r.grade.filter(a => a.professorId === professor.id).map(a => a.diaSemana);
+  assert.deepEqual(dias.sort(), professor.diasDisponiveis);
+ }
+ assert.ok(r.grade.every(a => a.professorId !== 'q' || a.diaSemana !== 3 || a.tempoNumero !== 1));
+
+ p.gradeHorario = [lesson({diaSemana:3, fixaManual:true})];
+ const foraDosDias = await solveTimetable(p);
+ assert.equal(foraDosDias.status, 'impossivel');
+ assert.ok(foraDosDias.conflitos.some(conflito => /indisponível/.test(conflito)));
+
+ p.gradeHorario = [];
+ p.professores[0].diasDisponiveis = [];
+ assert.equal((await solveTimetable(p)).status, 'impossivel');
+});
+
 test('worker gera do zero 200 aulas com docentes em dois turnos e dias restritos',async()=>{
  const p=restricted(),snapshot=JSON.stringify(p),events=[];
  assert.equal(p.professores.length,13);assert.equal(p.gradeHorario.length,0);

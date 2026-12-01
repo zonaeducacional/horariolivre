@@ -55,6 +55,16 @@ export const ProfessoresView: React.FC<Props> = ({
   const turnoSelecionado=turnos.find(t=>t.id===turnoSelecionadoId)||turnos[0];
   const maxTemposNoTurno=turnoSelecionado?.temposCount||0;
   const professorAtivo = professores.find((p) => p.id === professorSelecionadoId);
+  const diasDeTrabalho = professorAtivo?.diasDisponiveis ?? diasLetivos;
+
+  const alternarDiaDeTrabalho = (dia: number, marcado: boolean) => {
+    const diasDisponiveis = marcado
+      ? [...diasDeTrabalho, dia].sort((a, b) => a - b)
+      : diasDeTrabalho.filter(d => d !== dia);
+    onProfessoresChange(professores.map(p => p.id === professorAtivo?.id
+      ? { ...p, diasDisponiveis }
+      : p));
+  };
 
   // Cadastrar Novo Professor
   const handleCadastrarNovo = (e: React.FormEvent) => {
@@ -132,10 +142,11 @@ export const ProfessoresView: React.FC<Props> = ({
 
   // Gerenciamento de Disponibilidade
   const getStatusDisponibilidade = (profId: string, dia: number, tempo: number): DisponibilidadeStatus => {
-    return disponibilidade({disponibilidades} as import('../../../shared/types').ProjetoHorario,profId,dia,tempo,turnoSelecionado?.id||'');
+    return disponibilidade({ professores, disponibilidades }, profId, dia, tempo, turnoSelecionado?.id ?? '');
   };
 
   const alternarDisponibilidade = (profId: string, dia: number, tempo: number) => {
+    if (!diasDeTrabalho.includes(dia)) return;
     const statusAtual = getStatusDisponibilidade(profId, dia, tempo);
     // Ciclo: 1 (Livre/Verde) -> 0 (Indisponível/Vermelho) -> 2 (Preferência/Amarelo) -> 1
     const novoStatus: DisponibilidadeStatus = statusAtual === 1 ? 0 : statusAtual === 0 ? 2 : 1;
@@ -152,9 +163,12 @@ export const ProfessoresView: React.FC<Props> = ({
 
   const marcarTudo = (profId: string, status: DisponibilidadeStatus) => {
     const novas: DisponibilidadeProfessor[] = [];
-    const outras = disponibilidades.filter((d) => d.professorId !== profId || d.turnoId !== turnoSelecionado?.id);
+    const diasEditaveis = diasLetivos.filter(dia => diasDeTrabalho.includes(dia));
+    const outras = disponibilidades.filter(d => !(d.professorId === profId &&
+      d.turnoId === turnoSelecionado?.id && diasEditaveis.includes(d.diaSemana) &&
+      d.tempoNumero <= maxTemposNoTurno));
 
-    for (const dia of diasLetivos) {
+    for (const dia of diasEditaveis) {
       for (let t = 1; t <= maxTemposNoTurno; t++) {
         novas.push({ professorId: profId, turnoId: turnoSelecionado?.id, diaSemana: dia, tempoNumero: t, status });
       }
@@ -346,7 +360,7 @@ export const ProfessoresView: React.FC<Props> = ({
                     Matriz de Disponibilidade: <span className="bg-[#a2bc97] px-2 py-0.5 rounded text-[#141c12] border border-[#7e9a72]">{professorAtivo.nome}</span>
                   </h3>
                   <p className="text-[#283824] text-sm font-bold mt-1">
-                    Clique na célula para alternar: Disponível ➔ Indisponível ➔ Preferência.
+                    Clique em um tempo para alternar entre disponível, indisponível e preferência.
                   </p>
                 </div>
 
@@ -355,16 +369,34 @@ export const ProfessoresView: React.FC<Props> = ({
                     onClick={() => marcarTudo(professorAtivo.id, 1)}
                     className="px-3 py-1.5 bg-[#a2bc97] hover:bg-[#8fae83] text-[#141c12] font-black rounded-lg text-sm border-2 border-[#7e9a72]"
                   >
-                    Liberar Todos
+                    Liberar tempos
                   </button>
                   <button
                     onClick={() => marcarTudo(professorAtivo.id, 0)}
                     className="px-3 py-1.5 bg-rose-200 hover:bg-rose-300 text-rose-900 font-black rounded-lg text-sm border-2 border-rose-400"
                   >
-                    Bloquear Todos
+                    Bloquear tempos
                   </button>
                 </div>
               </div>
+
+              <fieldset className="rounded-lg border-2 border-[#a2bc97] px-3 pb-3">
+                <legend className="px-1 font-black">Dias de trabalho</legend>
+                <p className="mb-2 text-sm">Marque os dias em que o professor pode lecionar. A seleção vale para todos os turnos.</p>
+                <div className="flex flex-wrap gap-2">
+                  {diasLetivos.map(dia => (
+                    <label key={dia} className="flex cursor-pointer items-center gap-2 rounded border border-[#a2bc97] bg-white px-2 py-1">
+                      <input
+                        type="checkbox"
+                        checked={diasDeTrabalho.includes(dia)}
+                        onChange={e => alternarDiaDeTrabalho(dia, e.target.checked)}
+                        className="h-4 w-4 accent-[#426138]"
+                      />
+                      {DIAS_NOMES[dia]}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
 
               <label className="block font-bold">Turno da disponibilidade
                 <select value={turnoSelecionado?.id||''} onChange={e=>setTurnoSelecionadoId(e.target.value)} className="ml-3 border-2 p-2 bg-white">{turnos.map(t=><option key={t.id} value={t.id}>{t.nome} — {t.horaInicio}</option>)}</select>
@@ -392,6 +424,9 @@ export const ProfessoresView: React.FC<Props> = ({
                             {tempoNum}º Tempo
                           </td>
                           {diasLetivos.map((dia) => {
+                            if (!diasDeTrabalho.includes(dia)) {
+                              return <td key={dia} className="p-4 border-2 border-[#a2bc97] bg-rose-100 text-rose-900">Dia indisponível</td>;
+                            }
                             const status = getStatusDisponibilidade(professorAtivo.id, dia, tempoNum);
                             return (
                               <td
