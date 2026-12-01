@@ -6,7 +6,7 @@ on:
       release_tag:
         description: Release que receberá os binários (criada se necessário)
         required: true
-        default: v1.2.0
+        default: v1.2.1
       source_ref:
         description: Commit ou branch a compilar
         required: true
@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-22.04
             target: linux
             suffix: Linux-x64.AppImage
           - os: windows-latest
@@ -52,9 +52,9 @@ jobs:
           test "$RELEASE_TAG" = "v$app_version"
           echo "filename=VibeLab-Horario-$app_version-$TARGET_SUFFIX" >> "$GITHUB_OUTPUT"
       - run: npm ci
-      - run: npm run build
       - run: npm run lint
       - run: npm test
+      - run: npm run test:e2e
       - name: Empacotar AppImage
         if: matrix.target == 'linux'
         run: npx electron-builder --linux AppImage --x64 --publish never "-c.artifactName=${{ steps.meta.outputs.filename }}"

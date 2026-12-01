@@ -1,6 +1,6 @@
 const {test,before,after}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {_electron}=require('playwright');
 let app,page,dir;const errors=[];
-function launchOptions(env){const args=['--headless','--ozone-platform=headless','--user-data-dir='+path.join(dir,'profile')];return process.env.VIBELAB_E2E_EXECUTABLE?{executablePath:path.resolve(process.env.VIBELAB_E2E_EXECUTABLE),args,env,timeout:20000}:{args:[path.resolve('.'),...args],env,timeout:20000};}
+function launchOptions(env){const args=['--user-data-dir='+path.join(dir,'profile')];if(process.platform==='linux')args.push('--headless','--ozone-platform=headless');return process.env.VIBELAB_E2E_EXECUTABLE?{executablePath:path.resolve(process.env.VIBELAB_E2E_EXECUTABLE),args,env,timeout:20000}:{args:[path.resolve('.'),...args],env,timeout:20000};}
 before(async()=>{
  dir=fs.mkdtempSync(path.join(os.tmpdir(),'vibelab-desktop-'));
  const env={...process.env,XDG_CONFIG_HOME:dir,XDG_CACHE_HOME:dir};delete env.ELECTRON_RUN_AS_NODE;
@@ -118,4 +118,64 @@ test('desktop offline gera dias restritos usando o motor incluído no pacote',as
  const generated=JSON.parse(fs.readFileSync(output));assert.deepEqual(require('./helpers/oraculo.cjs').validate(generated).errors,[]);
  assert.equal(generated.gradeHorario.length,200);assert.equal(generated.gradeHorario.some(a=>a.professorId==='teacher1'&&a.diaSemana===5),false);
  assert.equal(generated.gradeHorario.some(a=>a.professorId==='teacher5'&&[1,2,3].includes(a.diaSemana)),false);assert.deepEqual(errors,[]);
+});
+
+test('cancelar Salvar como preserva o rascunho e salvar com sucesso o limpa', async () => {
+  const school = page.getByPlaceholder('Nome da Escola');
+  await school.fill('Escola que será salva');
+  await app.evaluate(({dialog}) => {
+    dialog.showSaveDialog = async () => ({canceled: true});
+  });
+  await page.keyboard.press('Control+Shift+s');
+  await page.getByRole('status').filter({hasText: /^Alterações não salvas$/}).waitFor();
+  await page.waitForFunction(async () => (await window.api.recuperarProjeto()).projeto?.nomeEscola === 'Escola que será salva');
+
+  const file = path.join(dir, 'recovery-saved.grade');
+  await app.evaluate(({dialog}, file) => {
+    dialog.showSaveDialog = async () => ({canceled: false, filePath: file});
+  }, file);
+  await school.fill('Última edição salva');
+  await page.keyboard.press('Control+Shift+s');
+  await page.getByText(/Projeto salvo\./).waitFor();
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).nomeEscola, 'Última edição salva');
+  await page.waitForFunction(async () => !(await window.api.recuperarProjeto()).sucesso);
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(async () => (await window.api.recuperarProjeto()).sucesso), false);
+});
+
+test('salvar uma versão mantém as edições feitas enquanto o diálogo está aberto', async () => {
+  const file = path.join(dir, 'recovery-earlier-version.grade');
+  await app.evaluate(({dialog}) => {
+    globalThis.saveDialogOpened = new Promise(opened => {
+      dialog.showSaveDialog = () => new Promise(resolve => {
+        globalThis.completeSave = resolve;
+        opened();
+      });
+    });
+  });
+  const school = page.getByPlaceholder('Nome da Escola');
+  await school.fill('Versão selecionada para salvar');
+  await page.keyboard.press('Control+Shift+s');
+  await app.evaluate(() => globalThis.saveDialogOpened);
+  await school.fill('Edição posterior ainda pendente');
+  await app.evaluate((_electron, file) => globalThis.completeSave({canceled: false, filePath: file}), file);
+  await page.getByText(/Projeto salvo\./).waitFor();
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).nomeEscola, 'Versão selecionada para salvar');
+  await page.waitForFunction(async () => (await window.api.recuperarProjeto()).projeto?.nomeEscola === 'Edição posterior ainda pendente');
+});
+
+test('descartar alterações ao sair remove o rascunho local', async () => {
+  await page.getByPlaceholder('Nome da Escola').fill('Edição descartada');
+  await page.waitForFunction(async () => (await window.api.recuperarProjeto()).projeto?.nomeEscola === 'Edição descartada');
+  const recoveryFile = path.join(await app.evaluate(({app}) => app.getPath('userData')), 'recovery-v1.grade');
+  await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].close());
+  const confirmation = page.getByRole('dialog', {name: 'Alterações não salvas'});
+  const [closed, clicked] = await Promise.allSettled([
+    page.waitForEvent('close'),
+    confirmation.getByRole('button', {name: 'Descartar e continuar'}).click(),
+  ]);
+  assert.equal(closed.status, 'fulfilled');
+  if (clicked.status === 'rejected')
+    assert.match(clicked.reason.message, /Target page, context or browser has been closed/);
+  assert.equal(fs.existsSync(recoveryFile), false);
 });

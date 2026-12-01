@@ -1,6 +1,6 @@
 {
   "name": "horario-livre-desktop",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Vibe Lab Horário - Aplicativo Desktop FOSS para Geração Automática de Horários Escolares",
   "main": "dist-electron/main/index.js",
   "author": "Sérgio <sergio@educacao.local>",

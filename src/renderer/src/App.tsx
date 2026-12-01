@@ -52,7 +52,10 @@ export const App: React.FC = () => {
         // Electron close is handled in the main process; beforeunload protects the web preview.
         if (!window.api)
             window.addEventListener('beforeunload', handler);
-        void window.api?.marcarAlterado(dirty).catch(() => setMensagem('Não foi possível registrar o estado de salvamento.'));
+        void window.api?.marcarAlterado(dirty).then(res => {
+            if (res.erro)
+                setMensagem(`Falha ao atualizar a recuperação local: ${res.erro}`);
+        }).catch(() => setMensagem('Não foi possível registrar o estado de salvamento.'));
         if (dirty)
             void window.api?.guardarRecuperacao(projeto).then(res => { if (res.erro)
                 setMensagem(`Recuperação não gravada: ${res.erro}`); }).catch(() => setMensagem('Falha ao gravar recuperação. Salve o projeto manualmente.'));

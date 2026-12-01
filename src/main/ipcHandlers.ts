@@ -15,6 +15,13 @@ export interface WindowState {
 export function registerIpcHandlers(window: BrowserWindow, state: WindowState, recoveryFile: string, devUrl?: string) {
     const files = new ProjectFiles(), runner = new SolverRunner(), channels: string[] = [];
     let recoveryTimer: ReturnType<typeof setTimeout> | undefined, pendingRecovery: ProjetoHorario | undefined;
+    const clearRecovery = () => {
+        fs.rmSync(recoveryFile, { force: true });
+        if (recoveryTimer)
+            clearTimeout(recoveryTimer);
+        recoveryTimer = undefined;
+        pendingRecovery = undefined;
+    };
     const flushRecovery = () => {
         if (recoveryTimer)
             clearTimeout(recoveryTimer);
@@ -55,8 +62,15 @@ export function registerIpcHandlers(window: BrowserWindow, state: WindowState, r
         const result = files.save(requested as string | null, value, selected);
         return { sucesso: true, ...result };
     });
-    handle('project:dirty', (_e, value) => { if (typeof value !== 'boolean')
-        throw new Error('Estado inválido.'); state.dirty = value; return { sucesso: true }; });
+    handle('project:dirty', (_e, value) => {
+        if (typeof value !== 'boolean')
+            throw new Error('Estado inválido.');
+        const becameClean = state.dirty && !value;
+        state.dirty = value;
+        if (becameClean)
+            clearRecovery();
+        return { sucesso: true };
+    });
     handle('project:recovery', (_e, value) => {
         validarEstrutura(value);
         const content = JSON.stringify(value);
@@ -75,7 +89,12 @@ export function registerIpcHandlers(window: BrowserWindow, state: WindowState, r
         return { sucesso: true };
     });
     handle('project:recover', () => fs.existsSync(recoveryFile) ? { sucesso: true, ...carregarProjetoComAvisos(recoveryFile) } : { sucesso: false });
-    handle('window:close', () => { flushRecovery(); state.allowClose = true; window.close(); return { sucesso: true }; });
+    handle('window:close', () => {
+        clearRecovery();
+        state.allowClose = true;
+        window.close();
+        return { sucesso: true };
+    });
     handle('solver:run', async (event, value) => {
         validarEstrutura(value);
         return runner.run(value, progress => { if (!window.isDestroyed())
