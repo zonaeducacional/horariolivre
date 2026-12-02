@@ -7,12 +7,15 @@ files:
   - dist/**/*
   - dist-electron/**/*
   - package.json
+  - build/icon.png
 linux:
+  icon: build/icon.png
   target:
     - AppImage
     - deb
   category: Education
 win:
+  icon: build/icon.png
   target:
     - nsis
     - portable

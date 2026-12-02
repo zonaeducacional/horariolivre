@@ -12,7 +12,22 @@ let mainWindow: BrowserWindow | null = null;
 const devUrl = validarDevUrl(process.env.VITE_DEV_SERVER_URL, app.isPackaged);
 async function createWindow() {
     const state: WindowState = { dirty: false, allowClose: false };
-    const window = new BrowserWindow({ width: 1280, height: 840, minWidth: 800, minHeight: 600, title: 'Vibe Lab Horário', backgroundColor: '#fbe5ac', webPreferences: { preload: path.join(app.getAppPath(), 'dist-electron/preload/index.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } });
+    const window = new BrowserWindow({
+        width: 1280,
+        height: 840,
+        minWidth: 800,
+        minHeight: 600,
+        title: 'Vibe Lab Horário',
+        backgroundColor: '#fbe5ac',
+        icon: path.join(app.getAppPath(), 'build/icon.png'),
+        webPreferences: {
+            preload: path.join(app.getAppPath(), 'dist-electron/preload/index.js'),
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+            webSecurity: true,
+        },
+    });
     mainWindow = window;
     window.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
     window.webContents.session.setPermissionCheckHandler(() => false);
